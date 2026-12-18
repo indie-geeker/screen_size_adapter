@@ -323,7 +323,7 @@ void main() {
       expect(s, closeTo(1920 / 360, 1e-9));
     });
 
-    test('non-positive raw scale falls back to 1.0', () {
+    test('empty view temporarily uses 1.0', () {
       final s = ScreenSizeAdapter.computeScale(
         origin: const Size(0, 0),
         config: const ScreenSizeAdapterConfig(designSize: design),
@@ -332,22 +332,26 @@ void main() {
       expect(s, 1.0);
     });
 
-    test('NaN raw scale falls back to 1.0', () {
-      final s = ScreenSizeAdapter.computeScale(
-        origin: const Size(double.nan, 690),
-        config: const ScreenSizeAdapterConfig(designSize: design),
-        isDesktop: false,
+    test('rejects NaN view dimensions', () {
+      expect(
+        () => ScreenSizeAdapter.computeScale(
+          origin: const Size(double.nan, 690),
+          config: const ScreenSizeAdapterConfig(designSize: design),
+          isDesktop: false,
+        ),
+        throwsArgumentError,
       );
-      expect(s, 1.0);
     });
 
-    test('infinite raw scale falls back to 1.0', () {
-      final s = ScreenSizeAdapter.computeScale(
-        origin: const Size(double.infinity, 690),
-        config: const ScreenSizeAdapterConfig(designSize: design),
-        isDesktop: false,
+    test('rejects infinite view dimensions', () {
+      expect(
+        () => ScreenSizeAdapter.computeScale(
+          origin: const Size(double.infinity, 690),
+          config: const ScreenSizeAdapterConfig(designSize: design),
+          isDesktop: false,
+        ),
+        throwsArgumentError,
       );
-      expect(s, 1.0);
     });
 
     test('rejects minScale greater than maxScale', () {

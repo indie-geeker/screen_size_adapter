@@ -30,6 +30,7 @@ class ScreenSizeAdapterConfig {
 
   /// Whether desktop platforms (Windows/macOS/Linux) apply scaling at all.
   /// Defaults to false: desktop windows use their native logical size.
+  /// Web always participates in scaling, including desktop browsers.
   final bool enableDesktopScaling;
 
   /// Upper bound for the computed scale factor. `null` = unlimited.

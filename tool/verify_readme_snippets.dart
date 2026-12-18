@@ -5,13 +5,13 @@ import 'src/readme_snippet_verifier.dart';
 Future<void> main() async {
   try {
     final fixtureFiles = <String, String>{};
-    final files =
-        Directory('tool/snippets')
-            .listSync()
-            .whereType<File>()
-            .where((file) => file.path.endsWith('.dart'))
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
+    // Web tests can only import relative fixtures from within test/.
+    final files = [
+      for (final directory in ['tool/snippets', 'test/fixtures'])
+        ...Directory(directory).listSync().whereType<File>().where(
+          (file) => file.path.endsWith('.dart'),
+        ),
+    ]..sort((a, b) => a.path.compareTo(b.path));
     for (final file in files) {
       fixtureFiles[file.path] = file.readAsStringSync();
     }
@@ -32,6 +32,7 @@ Future<void> main() async {
   final result = await Process.start('flutter', const [
     'analyze',
     'tool/snippets',
+    'test/fixtures',
   ], mode: ProcessStartMode.inheritStdio);
 
   final analyzeExitCode = await result.exitCode;

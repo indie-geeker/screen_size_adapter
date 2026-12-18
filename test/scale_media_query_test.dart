@@ -3,9 +3,21 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:screen_size_adapter/src/internal/media_query_compat.dart';
 import 'package:screen_size_adapter/src/internal/scale_media_query.dart';
 
 void main() {
+  const corners = BorderRadius.only(
+    topLeft: Radius.elliptical(32, 20),
+    topRight: Radius.elliptical(16, 24),
+    bottomRight: Radius.elliptical(8, 12),
+    bottomLeft: Radius.elliptical(4, 6),
+  );
+  final withCorners = const MediaQueryData(
+    size: Size(800, 600),
+  ).applyDisplayCornerRadii(corners);
+  final supportsCorners = withCorners.displayCornerRadii != null;
+
   group('scaleMediaQueryData', () {
     const baseData = MediaQueryData(
       size: Size(720, 1380),
@@ -105,5 +117,54 @@ void main() {
       expect(scaled.devicePixelRatio, closeTo(2.37, 0.001));
       expect(scaled.padding.top, closeTo(40.51, 0.01));
     });
+
+    test('rejects unrepresentable asset density before copying metrics', () {
+      final data = baseData.copyWith(devicePixelRatio: 1e200);
+      expect(() => scaleMediaQueryData(data, 1e150), throwsArgumentError);
+    });
+
+    test('identity scaling still validates native density', () {
+      final data = baseData.copyWith(devicePixelRatio: double.infinity);
+      expect(() => scaleMediaQueryData(data, 1), throwsArgumentError);
+    });
+
+    test(
+      'old SDK corner fallbacks preserve the data and report no corners',
+      () {
+        expect(
+          MediaQueryDisplayCornerRadiiFallback(baseData).displayCornerRadii,
+          isNull,
+        );
+        expect(
+          MediaQueryDisplayCornerRadiiFallback(
+            baseData,
+          ).applyDisplayCornerRadii(corners),
+          same(baseData),
+        );
+      },
+    );
+
+    for (final scale in [0.75, 1.0, 1.25, 2.0]) {
+      test(
+        'display corners retain native logical radii at scale $scale',
+        () {
+          final scaled = scaleMediaQueryData(withCorners, scale);
+          final actual = scaled.displayCornerRadii!;
+          for (final pair in [
+            (actual.topLeft, corners.topLeft),
+            (actual.topRight, corners.topRight),
+            (actual.bottomRight, corners.bottomRight),
+            (actual.bottomLeft, corners.bottomLeft),
+          ]) {
+            // Compare the visible radius after the root transform with the
+            // original screen geometry, including both axes of elliptical radii.
+            expect(pair.$1.x * scale, closeTo(pair.$2.x, 0.0001));
+            expect(pair.$1.y * scale, closeTo(pair.$2.y, 0.0001));
+          }
+        },
+        skip:
+            supportsCorners ? false : 'This SDK has no display corner metrics.',
+      );
+    }
   });
 }

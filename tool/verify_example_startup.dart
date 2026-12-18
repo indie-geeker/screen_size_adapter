@@ -1,13 +1,6 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-const _launchTimeout = Duration(seconds: 45);
-const _shutdownTimeout = Duration(seconds: 5);
-const _fatalPatterns = <String>[
-  'Unhandled Exception',
-  '[ERROR:flutter/runtime',
-];
+import 'src/startup_smoke_verifier.dart';
 
 Future<void> main(List<String> arguments) async {
   try {
@@ -57,27 +50,7 @@ Future<void> _verifyMode(String mode) async {
     );
   }
 
-  stdout.writeln('Building macOS $mode startup smoke...');
-  final build = await Process.start(
-    'flutter',
-    [
-      'build',
-      'macos',
-      '--$mode',
-      '--dart-define=SCREEN_SIZE_ADAPTER_STARTUP_SMOKE=true',
-    ],
-    workingDirectory: 'example',
-    mode: ProcessStartMode.inheritStdio,
-  );
-  final buildExitCode = await build.exitCode;
-  if (buildExitCode != 0) {
-    throw ProcessException(
-      'flutter',
-      ['build', 'macos', '--$mode'],
-      'macOS $mode build failed',
-      buildExitCode,
-    );
-  }
+  await _buildForHost(mode);
 
   final productDirectory = mode == 'profile' ? 'Profile' : 'Release';
   final executable = File(
@@ -88,86 +61,50 @@ Future<void> _verifyMode(String mode) async {
     throw StateError('Built executable not found: ${executable.path}');
   }
 
-  final logs = <String>[];
-  final failure = Completer<String>();
-  var exited = false;
+  await verifyStartupExecutable(executable.absolute.path);
+  stdout.writeln('macOS $mode startup smoke passed.');
+}
 
-  // Native macOS GUI logging is not guaranteed to flow through Process.start
-  // pipes. Logs remain useful when available, while the smoke contract itself
-  // is the app's deliberate zero exit one second after its first frame.
-  final process = await Process.start(executable.absolute.path, const []);
-
-  void capture(String source, String line) {
-    logs.add('[$source] $line');
-    if (_fatalPatterns.any(line.contains) && !failure.isCompleted) {
-      failure.complete('Fatal runtime log before smoke completion: $line');
-    }
+Future<void> _buildForHost(String mode) async {
+  final host = await Process.run('uname', const ['-m']);
+  final architecture = (host.stdout as String).trim();
+  if (host.exitCode != 0 || !{'arm64', 'x86_64'}.contains(architecture)) {
+    throw StateError('Unsupported startup smoke host: $architecture');
   }
-
-  final stdoutDone = process.stdout
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
-      .forEach((line) => capture('stdout', line));
-  final stderrDone = process.stderr
-      .transform(utf8.decoder)
-      .transform(const LineSplitter())
-      .forEach((line) => capture('stderr', line));
-  final processExit = process.exitCode.then((code) {
-    exited = true;
-    return code;
-  });
-
-  Future<Never> failWhenReported() async {
-    throw StateError(await failure.future);
-  }
-
-  final timeout = Completer<Object>();
-  final timeoutTimer = Timer(_launchTimeout, () {
-    timeout.completeError(
-      TimeoutException(
-        'The packaged app did not complete its first-frame smoke after '
-        '${_launchTimeout.inSeconds} seconds',
-      ),
-    );
-  });
-
+  final overrides = await Directory.systemTemp.createTemp(
+    'screen-size-startup-',
+  );
   try {
-    final result = await Future.any<Object>([
-      processExit,
-      failWhenReported(),
-      timeout.future,
-    ]);
-
-    final appExitCode = result as int;
-    await Future.wait([stdoutDone, stderrDone]);
-    if (appExitCode != 0) {
-      throw StateError(
-        'Process exited before smoke completion with code $appExitCode',
+    final config = File('${overrides.path}/Host.xcconfig');
+    await config.writeAsString(
+      'ARCHS = $architecture\nONLY_ACTIVE_ARCH = YES\n',
+    );
+    stdout.writeln('Building macOS $mode startup smoke for $architecture...');
+    final arguments = [
+      'build',
+      'macos',
+      '--$mode',
+      '--dart-define=SCREEN_SIZE_ADAPTER_STARTUP_SMOKE=true',
+    ];
+    final build = await Process.start(
+      'flutter',
+      arguments,
+      workingDirectory: 'example',
+      mode: ProcessStartMode.inheritStdio,
+      // Per-process configuration avoids old SDK multi-arch lipo failures on
+      // newer Xcode without changing Flutter config or the checked-in runner.
+      environment: {'XCODE_XCCONFIG_FILE': config.absolute.path},
+    );
+    final code = await build.exitCode;
+    if (code != 0) {
+      throw ProcessException(
+        'flutter',
+        arguments,
+        'macOS $mode build failed',
+        code,
       );
     }
-    if (failure.isCompleted) {
-      throw StateError(await failure.future);
-    }
-
-    stdout.writeln('macOS $mode startup smoke passed.');
-  } on Object {
-    stderr.writeln('Captured macOS $mode startup logs:');
-    if (logs.isEmpty) {
-      stderr.writeln('(no output captured)');
-    } else {
-      stderr.writeln(logs.join('\n'));
-    }
-    rethrow;
   } finally {
-    timeoutTimer.cancel();
-    if (!exited) {
-      process.kill(ProcessSignal.sigterm);
-      try {
-        await processExit.timeout(_shutdownTimeout);
-      } on TimeoutException {
-        process.kill(ProcessSignal.sigkill);
-        await processExit;
-      }
-    }
+    await overrides.delete(recursive: true);
   }
 }

@@ -2,6 +2,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+// New SDK instance members shadow these fallbacks; older SDKs need the import.
+// ignore: unused_import
+import 'media_query_compat.dart';
+import 'viewport_validation.dart';
+
 /// Apply per-view scaling to a [MediaQueryData] so that downstream widgets
 /// see sizes in design units instead of native logical pixels.
 ///
@@ -11,13 +16,18 @@ import 'package:flutter/widgets.dart';
 ///
 /// Returns [data] unchanged when [scale] is 1.0.
 MediaQueryData scaleMediaQueryData(MediaQueryData data, double scale) {
+  final layoutSize = validatedLayoutSize(origin: data.size, scale: scale);
+  final assetDpr = validatedAssetDpr(
+    nativeDpr: data.devicePixelRatio,
+    scale: scale,
+  );
   if (scale == 1.0) return data;
-  return data.copyWith(
-    size: data.size / scale,
-    devicePixelRatio: data.devicePixelRatio * scale,
+  final scaled = data.copyWith(
+    size: layoutSize,
+    devicePixelRatio: assetDpr,
     // Flutter's default native selection anchor mixes local and global units
-    // under ancestor scaling. Keep the existing Flutter-menu policy until the
-    // SDK path is fixed; this does not fix native caret/selection geometry.
+    // under ancestor scaling. Use ScreenSizeAdapter.contextMenuBuilder for
+    // corrected Flutter menus; native caret/selection geometry is separate.
     supportsShowingSystemContextMenu: false,
     padding: data.padding / scale,
     viewPadding: data.viewPadding / scale,
@@ -37,4 +47,8 @@ MediaQueryData scaleMediaQueryData(MediaQueryData data, double scale) {
         ),
     ],
   );
+  final corners = data.displayCornerRadii;
+  return corners == null
+      ? scaled
+      : scaled.applyDisplayCornerRadii(corners / scale);
 }

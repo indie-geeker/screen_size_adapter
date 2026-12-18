@@ -108,7 +108,7 @@ class _ComparisonPageState extends State<ComparisonPage> {
               ),
               const SizedBox(height: 6),
               Text(
-                '窗口 ${formatSize(metrics.originSize)} → 布局 ${formatSize(metrics.designSize)}',
+                '窗口 ${formatSize(metrics.originSize)} → 布局 ${formatSize(metrics.layoutSize)}',
                 key: const ValueKey('window-label'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
@@ -230,6 +230,7 @@ class _ComparisonPageState extends State<ComparisonPage> {
               TextField(
                 key: const ValueKey('sample-input'),
                 controller: _text,
+                contextMenuBuilder: ScreenSizeAdapter.contextMenuBuilder,
                 decoration: const InputDecoration(
                   labelText: '输入一段文字',
                   hintText: '切换模式后，内容仍保留',
@@ -237,7 +238,7 @@ class _ComparisonPageState extends State<ComparisonPage> {
               ),
               const SizedBox(height: 12),
               Text(
-                '可检查文字选择和键盘位置；当前 Flutter SDK 的缩放选区仍有已知问题。',
+                '已使用适配文字菜单；原生选区、光标和实际输入法仍需设备验证。',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 24),

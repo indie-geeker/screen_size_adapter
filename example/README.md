@@ -12,7 +12,7 @@ flutter run
 
 默认开启适配，按宽度计算倍率，使用 375 × 812 竖向设计稿。example 显式开启桌面缩放，库在桌面默认不缩放。macOS 和 Windows 初始窗口为 430 × 860，可自由调整；Windows runner 只提供标准单窗口入口，尚未在 Windows 主机编译或实测。
 
-Apple runner 使用 iOS 15 / macOS 12 部署目标；库本身的 Flutter 最低版本仍为 3.29.2。
+Apple runner 使用 iOS 15 / macOS 12 部署目标，示例与库均保持 Flutter 3.29.0 最低版本。iOS 使用显式 `FlutterEngine` 和 UIKit `UIWindowSceneDelegate`：应用创建并注册一个引擎，场景连接时创建对应窗口和 FlutterViewController。保留 UIScene 生命周期，不引用较新 SDK 的隐式引擎协议，也不让 storyboard 创建第二个引擎。CI 在最低与当前稳定 SDK 上编译 iOS，并检查构建不改写原生入口。
 
 ## 设置与计算
 
@@ -39,7 +39,8 @@ Apple runner 使用 iOS 15 / macOS 12 部署目标；库本身的 Flutter 最低
 5. 点击计数、输入文字，再切换模式和设置。内容应保留；修改草稿时页面不应提前应用，应用后应仍能重新打开设置。
 6. 打开下拉菜单与弹窗，检查选项可点击、弹窗居中且能关闭。在弹窗打开期间调整窗口，弹窗应保留。
 7. 放大系统文字、使用窄窗口和横向窗口、弹出键盘，检查滚动后内容和操作可达。固定样例区可横向滚动，色块与圆形不能被挤小。
-8. 长按选择文字、移动光标、试用实际输入法，桌面还需检查滚轮。当前已确认选区几何、菜单锚点和滚轮距离问题；实际输入法的其他行为仍需逐项验证。记录设备、SDK、倍率与操作，不以 widget 测试通过代替原生验收。
+8. 长按选择文字、移动光标、试用实际输入法。输入框已设置 `contextMenuBuilder: ScreenSizeAdapter.contextMenuBuilder`，检查 Flutter 菜单与选中文字对齐。桌面滚轮保留默认行为：输入 60 时偏移增加 60 个布局单位，2 倍界面移动 120 个原生逻辑像素。原生选区、光标和输入法仍需设备验收；记录设备、SDK、倍率与操作。
+9. 使用辅助功能将焦点移到菜单按钮，按 Esc 关闭菜单，确认输入框恢复焦点且选区未变。真实浏览器需先按主 README 完成 Web 菜单接入，再检查实际复制粘贴、权限提示和默认浏览器菜单恢复；Chrome widget 测试不能代替这一步。
 
 读数中的“逻辑像素”是缩放前窗口的逻辑单位，并非物理屏幕像素；测量截图还需乘设备原生 DPR。系统文字放大会叠加到页面倍率上，但不会改变色块和圆形尺寸。
 
@@ -48,3 +49,7 @@ Apple runner 使用 iOS 15 / macOS 12 部署目标；库本身的 Flutter 最低
 `lib/comparison_app.dart` 管理适配开关和已保存设置；`comparison_settings.dart` 解析有效设计稿并调用包的倍率计算；`comparison_page.dart` 展示样例；`comparison_settings_sheet.dart` 管理设置草稿。没有第二套适配后端、逐控件尺寸补偿或全局状态管理器。
 
 `test/comparison_test.dart` 使用独立比例期望和实际渲染矩形验证四种基准、三种方向、三组设计稿、草稿提交/取消/重置、状态与路由保留、文字放大和键盘遮挡下的内容可达性。它不模拟原生输入法或 Windows 多窗口宿主。
+
+## 打包启动检查
+
+仓库根部运行 `dart run tool/verify_example_startup.dart`，按宿主架构分别验证 macOS profile/release。检查使用临时 Xcode 配置，规避旧 SDK 在新 Xcode 上的多架构 lipo 校验问题，不修改全局 Flutter 配置或原生工程；不代表 universal 包验收。检查要求首帧后的稳定等待期没有框架或异步错误、收到本次进程的成功回执且退出码为零；缺失回执、超时、失败回执和非零退出均失败。回执通过带随机令牌的本机回环连接传递，不依赖 GUI 日志。正常启动不会安装这些错误处理器；示例的网络客户端 entitlement 支持该回环连接。首帧检查不代表真机输入或完整业务验收。

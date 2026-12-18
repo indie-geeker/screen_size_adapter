@@ -27,3 +27,4 @@ example/pubspec.lock
 
 # Repository acceptance fixtures are not package runtime assets.
 tool/verification/*_test.dart
+tool/verification/native_input/

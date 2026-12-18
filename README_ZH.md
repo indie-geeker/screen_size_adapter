@@ -2,22 +2,20 @@
 
 [English](README.md) | 简体中文
 
-以设计稿尺寸编写 Flutter 页面，通过根视口等比缩放，让尺寸、文字和布局一起适应移动端窗口。
+按设计稿尺寸编写 Flutter 页面，在应用根部统一等比缩放。业务代码直接使用普通数值，无需尺寸扩展方法或自定义 binding。
 
-**2.0 开发版采用根视口方案，包含破坏性 API 变更。** 使用标准 Flutter binding，不修改原生 DPR、不替换指针分发。当前官方 SDK 在原生输入选区和滚轮距离上仍有兼容问题，见下方限制；本分支不是原生输入已经修复的发布承诺。
+需要 **Flutter 3.29.0+ / Dart 3.7.0+**。**2.0.0** 保留下文列出的 iOS 原生输入已知限制；原生文字输入仍需真机验收。
 
-试用预发布版本时，请显式固定需要评估的版本。`2.0.0-dev.1` 发布到 pub.dev 后，可添加：
+## 安装与快速开始
+
+在应用的 `pubspec.yaml` 中添加依赖：
 
 ```yaml
 dependencies:
-  screen_size_adapter: 2.0.0-dev.1
+  screen_size_adapter: ^2.0.0
 ```
 
-发布前可使用本地源码；仓库 example 使用本地 path 依赖。1.0.0 使用上一代 binding API，接入方式与下方 2.0 示例不同。
-
-## 快速开始
-
-Flutter 最低版本为 **3.29.2**，Dart 最低为 **3.7.2**。在应用依赖中添加 `screen_size_adapter`，再将完整 `MaterialApp` / `CupertinoApp` 放在适配器内部。每个 `FlutterView` 只放一个适配器；不要放在 `MaterialApp.builder`、页面、SafeArea 或局部容器内。
+运行 `flutter pub get`。如需验证本地改动，可改用 `screen_size_adapter: {path: ../screen_size_adapter}`，并调整为实际仓库路径。
 
 <!-- snippet:quick-start -->
 ```dart
@@ -37,24 +35,33 @@ void main() {
 ```
 <!-- /snippet:quick-start -->
 
-不需要自定义 binding。需要启动前初始化插件时，照常调用 `WidgetsFlutterBinding.ensureInitialized()`。
+接入时遵循三条规则：
 
-默认按宽度缩放。原始窗口宽 430，设计宽度 375 时，倍率为 430 / 375；代码中的宽 280 显示为约 321.1 个原生逻辑像素。X/Y 使用相同倍率，圆形保持圆形。设计尺寸用于计算倍率，**不会强制页面具有设计稿的宽高比**；可用布局尺寸始终为窗口原始逻辑尺寸除以倍率。
+- 每个 `FlutterView` 放一个适配器，包住完整 `MaterialApp` / `CupertinoApp`。
+- 页面内直接写设计尺寸，如 `width: 280`、`fontSize: 16`。
+- 动态切换时重建同一个适配器，保持 Key 和子树位置稳定。
 
-## 配置与动态切换
+适配器应位于应用根部；`MaterialApp.builder`、页面、SafeArea 和局部容器内的挂载不符合要求。启动插件需要初始化时，照常使用 `WidgetsFlutterBinding.ensureInitialized()`。
 
-| 配置 | 行为 |
+## 配置
+
+| 参数 | 行为 |
 | --- | --- |
-| `designSize` | 有限且大于零的设计参考宽高 |
-| `ScaleAxis.width`（默认） | 窗口宽 / 设计宽；旋转后仍然按宽计算 |
-| `ScaleAxis.height` | 窗口高 / 设计高 |
-| `ScaleAxis.shorter` | 两个比值取较小值，完整设计画布可以放下 |
-| `ScaleAxis.longer` | 两个比值取较大值；页面仍使用实际可用布局尺寸 |
-| `minScale` / `maxScale` | 正数倍率下限 / 上限，可留空 |
-| `enableDesktopScaling` | 默认 false，Windows/macOS/Linux 保持原生尺寸；example 显式开启用于对照 |
-| `enabled`（Widget 参数） | false 时恢复原生布局，倍率恒为 1，不受倍率上下限影响 |
+| `designSize` | 参考设计稿宽高，必须为有限正数 |
+| `scaleAxis` | 默认 `ScaleAxis.width` 按宽；`ScaleAxis.height` 按高；`ScaleAxis.shorter` 取较小比例；`ScaleAxis.longer` 取较大比例 |
+| `minScale` / `maxScale` | 可选倍率上下限，必须为有限正数，且下限不大于上限 |
+| `enableDesktopScaling` | 默认 false，原生 Windows/macOS/Linux 不缩放；Web 默认缩放，包括桌面浏览器 |
+| `enabled`（Widget 参数） | 默认 true；false 使用原生布局和 1 倍倍率，跳过倍率上下限 |
 
-父组件持有配置状态，通过重建同一个 `ScreenSizeAdapter` 修改配置或 `enabled`。子树结构在倍率跨越 1 时保持一致，导航、文本和焦点能够保留。不要通过更换 Key 或条件移除适配器来切换模式。
+默认倍率为窗口宽 ÷ 设计宽。例如窗口 430 × 860、设计稿 375 × 812，倍率约 1.147，实际布局为 375 × 750，宽 280 的控件显示为约 321.1 个原生逻辑像素。
+
+X/Y 始终使用同一倍率；设计稿只用于计算倍率，不强制页面宽高比。按宽缩放不会自动交换横竖向设计稿，横屏、平板或桌面的断点布局由应用决定。
+
+计算先应用倍率上下限，再验证最终结果。无效窗口尺寸、无法表示的倍率、布局尺寸或图片 DPR 会抛出 `ArgumentError`；启动期间任一窗口维度为零时暂用 1 倍。
+
+## 动态切换
+
+父组件持有配置和开关状态，更新后重建适配器，导航、文本和焦点可以保留：
 
 <!-- snippet:runtime-updates -->
 ```dart
@@ -87,9 +94,9 @@ class _AppState extends State<App> {
 ```
 <!-- /snippet:runtime-updates -->
 
-`ScreenSizeAdapterConfig.copyWith` 可更新设计尺寸等字段；`clearMinScale` / `clearMaxScale` 用于清除上下限。也可通过纯函数 `ScreenSizeAdapter.computeScale` 独立计算倍率。
+修改配置可用 `config.copyWith(...)`；清除上下限分别传 `clearMinScale: true` / `clearMaxScale: true`。纯计算可用 `ScreenSizeAdapter.computeScale`。
 
-## 尺寸与坐标
+## 读取尺寸
 
 <!-- snippet:read-metrics -->
 ```dart
@@ -101,64 +108,120 @@ class MetricsLabel extends StatelessWidget {
     final metrics = ScreenSizeAdapter.of(context);
     return Text(
       'Window: ${metrics.originSize}, '
-      'layout: ${metrics.designSize}, scale: ${metrics.scale}',
+      'layout: ${metrics.layoutSize}, scale: ${metrics.scale}',
     );
   }
 }
 ```
 <!-- /snippet:read-metrics -->
 
-- `ScreenSizeAdapter.of` / `ScreenSizeMetrics.of` 订阅本 View 的指标；适配器外调用会报错，`ScreenSizeMetrics.maybeOf` 则返回 null。
-- `config.designSize` 是参考设计稿；`metrics.designSize` 是实际可用布局尺寸（`originSize / scale`），两者可能不同。
-- `scaleOf`、`originSizeOf` 也会响应变化；适配器外分别返回 1 和原始 View 逻辑尺寸。
-- 子树的约束、`MediaQuery.size`、安全区、键盘 inset 和折叠屏区域使用设计单位；图片资源 DPR 为原生 DPR × 倍率，用户文字缩放和无障碍偏好保留。
-- `View.of(context).devicePixelRatio` 和 RenderView 保持原生值。`localToGlobal` 使用原生逻辑坐标，不再与设计单位混用。插件和 platform view 自有的坐标协议需要单独验证。
-- 普通触摸坐标由 Flutter 的渲染变换处理，手势阈值保持原生逻辑单位。不要再手动除以倍率。
+`ScreenSizeAdapter.of(context)` 订阅尺寸变化，必须在适配器子树内调用。
 
-## 审查 example
+- `config.designSize`：参考设计稿。
+- `metrics.originSize`：原始窗口逻辑尺寸，适合判断响应式断点。
+- `metrics.layoutSize`：实际可用布局尺寸，等于 `originSize / scale`，也就是子树的 `MediaQuery.sizeOf(context)`。
 
-```sh
-cd example
-flutter pub get
-flutter run
+布局、安全区、键盘遮挡及 SDK 提供的屏幕圆角半径使用设计单位；图片 DPR 为传入根部 `MediaQuery.devicePixelRatio` × 倍率。`metrics.nativeDpr` 表示该输入密度（包含应用覆盖值）；`metrics.assetDpr`、子树 MediaQuery 和图片配置保持一致，物理 `FlutterView.devicePixelRatio` 不变。系统文字放大偏好保留。`localToGlobal` 和全局指针位置使用原生逻辑坐标，普通触摸由 Flutter 自动换算。
+
+## 文字菜单与滚动
+
+原生平台在 `TextField`、`CupertinoTextField`、`EditableText` 或 `SelectableText` 上增加一个属性，即可使用修正缩放坐标和 RTL 位置的 Flutter 文字菜单。Web 还需要完成下方的显式启用步骤：
+
+<!-- snippet:context-menu -->
+```dart
+class EditableSample extends StatelessWidget {
+  const EditableSample({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const TextField(contextMenuBuilder: ScreenSizeAdapter.contextMenuBuilder);
+}
 ```
+<!-- /snippet:context-menu -->
 
-同一页面切换“适配 / 未适配”，设置面板可选择按宽度、按高度、较小或较大比例，搭配三组参考设计稿与固定竖向、固定横向或跟随窗口；修改草稿后点击应用统一生效。固定色块、圆形和文字便于观察比例；计数、输入框、下拉菜单和弹窗用于检查交互。旋转设备或调整桌面窗口后重复切换；没有用两个模拟手机容器代替真实窗口。完整操作见 [example/README.md](example/README.md)。
+菜单复用 Flutter 默认编辑操作及右键定位，将选中字形或光标边界转换到实际 Overlay 坐标，包含输入框内部滚动、外层滚动、父容器平移和倍率变化。支持被动帧回调的 SDK 会在同一帧刷新位置；Flutter 3.29.0 等旧 SDK 降级为绘制后检测移动，并在下一帧修正。静止菜单不会主动产生新帧。未启用适配时也可使用；iOS 使用 Flutter 菜单。无需修改 SDK。
 
-## SDK 限制与验证边界
+**Web 显式启用：** 浏览器默认菜单开启时，Flutter 不会调用上述 builder。如需 Flutter 菜单，在 `runApp` 前初始化标准 binding，并等待 `BrowserContextMenu.disableContextMenu()` 完成：
 
-| 项目 | 当前边界 |
-| --- | --- |
-| iOS 原生 caret / selection | 官方 Flutter 3.47.2 的祖先缩放路径仍存在局部字形几何未完整变换的问题，RTL 还涉及引擎方向丢失；不是切换架构后就自动修复 |
-| 系统文字菜单 | 非 1 倍时沿用 Flutter 菜单策略；Flutter 工具栏与强制系统菜单共用的选区锚点也有坐标问题。该策略不能修复选区锚点或 UIKit 几何 |
-| 鼠标滚轮 | 标准 ListView / NestedScrollView 在缩放后可滚动，但可见距离会随倍率变化，未满足原生距离一致性验收 |
-| Windows 多窗口 | 每个宿主创建的 View 挂独立适配器；没有全局注册或共享配置。实际多窗口、跨屏 DPI、输入法仍需 Windows 宿主验收 |
-| 其他原生能力 | Android/iOS 真机输入法、自动填充、辅助功能、platform view、性能和发行构建需设备验收；Widget 测试不能替代它们 |
-| 极端倍率配置 | 有限正数上下限仍可能使派生布局尺寸或图片 DPR 溢出。请使用合理的业务倍率；此预发布版尚未完整拒绝无法表示的计算结果 |
+<!-- snippet:web-context-menu -->
+```dart
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show BrowserContextMenu;
+import 'package:screen_size_adapter/screen_size_adapter.dart';
 
-滚轮行为属于默认滚动组件的兼容缺口：原始指针增量不会自动跟随渲染变换。显式菜单构建器或自定义滚动位置可以处理部分局部场景，但本包未提供默认文本或滚动组件的完整替代实现。
-
-以下命令应在源码仓库中运行，SDK 验收测试夹具不随 pub 包分发。包自身的回归测试与 SDK 兼容验收分开运行；兼容门禁保留正确期望，不将“成功复现错误”当通过：
-
-```sh
-flutter test
-flutter test tool/verification/sdk_coordinate_acceptance_test.dart tool/verification/sdk_framework_acceptance_test.dart
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    await BrowserContextMenu.disableContextMenu();
+  }
+  runApp(
+    const ScreenSizeAdapter(
+      config: ScreenSizeAdapterConfig(designSize: Size(375, 812)),
+      child: MaterialApp(
+        home: Scaffold(
+          body: TextField(
+            contextMenuBuilder: ScreenSizeAdapter.contextMenuBuilder,
+          ),
+        ),
+      ),
+    ),
+  );
+}
 ```
+<!-- /snippet:web-context-menu -->
 
-第二条在已验证的官方 3.47.2 上仍会失败，因此**不能仅凭常规 CI 通过宣称所有原生能力可发布**。详见 [SDK 验收说明](tool/verification/README.md) 和 [Windows 多窗口清单](tool/verification/desktop_multi_view.md)。
+这是应用级设置，不能只针对单个输入框生效，适配器也不会自动修改它。如需保留浏览器默认菜单，省略该调用即可，此时 Flutter builder 不会启用。浏览器菜单调用应放在 `kIsWeb` 判断内。
 
-## 从 1.0.0 迁移
+重新启用浏览器菜单只影响后续事件，不会关闭已经展开的 Flutter 菜单。运行时切换应先关闭当前菜单，再等待浏览器菜单恢复：
 
-| 旧 API / 用法 | 2.0 用法 |
-| --- | --- |
-| `ScreenSizeWidgetsFlutterBinding.ensureInitialized(config)` | 删除，改为普通 binding；完整 App 外包 `ScreenSizeAdapter` |
-| `ScreenSizeAdapterScope` | 删除；指标由根适配器提供，不允许在同一 View 嵌套适配器 |
-| `setDesignSize` / `reset` | 父状态更新 `config` / `enabled` 后重建 |
-| `attachView` / `updateView` / `detachView` 等注册表 API | 由宿主管理 View 生命周期；每个 View 内独立配置适配器 |
-| `ScreenSizeTestEnvironment` / `ScreenSizeTestViewport` | 使用标准 `testWidgets` 和实际适配器 |
-| 将 global 坐标当作设计坐标 | 按原生逻辑坐标处理，必要时通过目标 RenderBox 转换 |
+<!-- snippet:web-context-menu-restore -->
+```dart
+Future<void> restoreBrowserContextMenu() async {
+  if (kIsWeb) {
+    ContextMenuController.removeAny();
+    await BrowserContextMenu.enableContextMenu();
+  }
+}
 
-新 Widget 可以直接用于标准 Widget 测试：
+Future<void> restoreFlutterContextMenu() async {
+  if (kIsWeb) {
+    ContextMenuController.removeAny();
+    await BrowserContextMenu.disableContextMenu();
+  }
+}
+```
+<!-- /snippet:web-context-menu-restore -->
+
+针对单个输入框，也可通过 `editableTextState.hideToolbar()` 关闭它的菜单。切回 Flutter 前，先关闭浏览器原生弹出菜单（例如按 Escape），再等待 `restoreFlutterContextMenu()` 完成，然后发起一次新的右键手势。这两个函数改变应用级策略，不会关闭浏览器拥有的弹出菜单，也不会重放打开它的那次点击。
+
+右键菜单保留点击位置相对输入框的坐标，并跟随父级绘制移动。每次重新打开菜单都会记录新的点击位置，包括再次点击同一个屏幕位置。
+
+启用 Web 辅助功能时，菜单按钮保持在输入框的焦点树内，支持先获得焦点再执行操作，并保留原选区和粘贴后的光标位置。粘贴仍需遵循浏览器的剪贴板权限提示。焦点引起的选区修正也处理正在 composing 的文本：保留目标选区，尊重 SDK 对 composing 的提交或清除，不恢复过期输入法状态。
+
+输入框被隐藏（`Offstage`／`SliverOffstage`、`IndexedStack` 非当前子项、包括 `SliverOpacity` 在内的零绘制透明度、未绘制的 Sliver，或倍率为零等退化绘制变换）后，菜单不可继续操作。投影后的字形、光标边界或右键锚点如果不是有限值，也会在菜单布局前被拒绝，包括由有限透视矩阵产生的无效结果。动态关闭 `enableInteractiveSelection` 会关闭菜单；修改 `readOnly`、`obscureText` 会刷新菜单能力，包括 Flutter 3.29.0。旧 SDK 可能在下一帧反映这些变化；已捕获的回调执行前也会重新检查当前能力。
+
+菜单按钮获得焦点后，框架层的复制、剪切、粘贴和全选命令保留编辑器的应用 Action 覆盖及按键消费规则。应用自定义 `ActionDispatcher` 对每条命令只分派一次，并收到编辑器解析后的 Action 及其上下文。禁用的源 Action 也会交给该分派器判断启用状态并提供应用反馈；默认分派器不执行禁用命令，并返回未处理。快捷键保留 `invokeActionIfEnabled` 入口，公开的 `Actions.invoke` 保留 `invokeAction` 入口；分派器仅包裹输入框时也适用。Esc 关闭菜单并返回焦点，不改变选区。浏览器和 macOS 中转交给平台处理的快捷键仍需原生或浏览器验收。
+
+本菜单的默认粘贴（包括菜单按钮持有焦点时的框架粘贴命令）会在剪贴板读取完成后重新检查编辑器。输入框已移除、controller 已替换，或当前能力不再允许操作时，取消写入；成功粘贴仍通过 Flutter 的格式化器、编辑回调和光标处理流程。应用自定义粘贴 Action 仍负责自身行为，委托给 `callingAction` 时使用这份受保护的默认实现。编辑器自身持有焦点时的粘贴及平台原生粘贴保留 SDK 行为，不在此保护范围内。
+
+Flutter 3.29.0 Web 还有一个辅助功能边界：在 `ClipRect` 下将有焦点的输入框缩放为零再恢复，DOM 输入同步可能清空内容；不接入本适配器和菜单的标准 Flutter 控件也能复现。在 Flutter 3.29.0 和 3.47.4 中，通过 `CustomScrollView` 的 `SliverOffstage` 隐藏再恢复已聚焦输入框，也可能丢失文本，标准 SDK 菜单同样复现。应用隐藏此类输入框前，应先调用其 `focusNode.unfocus()`，显示后再请求焦点。已在真实 Chrome 中验证该方式可保留内容；仅关闭菜单不会断开编辑器的原生输入连接。
+
+滚动保留 Flutter 默认行为：滚轮输入 60，滚动偏移增加 60 个布局单位，在 2 倍缩放下界面移动 120 个原生逻辑像素。这符合整界面缩放；ListView、NestedScrollView 无需替换或额外配置。
+
+## 示例与兼容性
+
+在仓库的 `example` 目录运行 `flutter pub get` 和 `flutter run`。同一页面可切换适配模式、修改设计稿，并检查尺寸、输入和弹窗，详见 [示例说明](example/README.md)。
+
+- **文字选择与菜单**：Flutter 菜单使用上述 builder；它不会改变 SDK 默认锚点 getter、系统菜单或原生光标、选区及 composing 几何。
+- **原生能力**：真机输入法、辅助功能、platform view 和 Windows 多窗口需单独验收。
+
+官方 Flutter 3.29.0、3.47.7 上仍存在 iOS 原生输入已知限制：UIKit 光标/选区矩形未正确跟随非 1 倍缩放，RTL 光标即使在 1 倍下也可能取错字形边缘。Flutter 菜单 builder 不修复这些原生 API。[验收指南](tool/verification/README.md#reproducible-ios-native-input-checks)提供了可复跑的只读 UIKit 回归检查及其验证边界。自定义 `TextInputControl` 不是原生输入装饰器，可能使下一输入框失去系统键盘。
+
+菜单 builder 和默认滚轮行为有库内回归测试。未修改的 Flutter 3.47.4 上，另行保留的 7 项默认 SDK 菜单诊断仍失败；这些路径不在 builder 的修复范围内。支持边界与验证方法见 [验证说明](tool/verification/README.md) 和 [贡献指南](CONTRIBUTING.md)。
+
+<details>
+<summary>Widget 测试示例</summary>
 
 <!-- snippet:widget-test -->
 ```dart
@@ -191,4 +254,6 @@ void main() {
 ```
 <!-- /snippet:widget-test -->
 
-[贡献与验证流程](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [MIT License](LICENSE)
+</details>
+
+[变更记录](CHANGELOG.md) · [Apache License 2.0](LICENSE)

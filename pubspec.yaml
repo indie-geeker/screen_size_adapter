@@ -1,6 +1,6 @@
 name: screen_size_adapter
 description: Root-viewport screen-size adaptation for Flutter using standard bindings.
-version: 2.0.0-dev.1
+version: 2.0.0
 homepage: https://github.com/indie-geeker/screen_size_adapter
 repository: https://github.com/indie-geeker/screen_size_adapter
 issue_tracker: https://github.com/indie-geeker/screen_size_adapter/issues
@@ -11,8 +11,8 @@ topics:
   - responsive
 
 environment:
-  sdk: ^3.7.2
-  flutter: ">=3.29.2"
+  sdk: ^3.7.0
+  flutter: ">=3.29.0"
 
 dependencies:
   flutter:

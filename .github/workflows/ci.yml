@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - flutter-version: '3.29.2'
+          - flutter-version: '3.29.0'
             release-gates: false
           - flutter-version: latest-stable
             release-gates: true
@@ -64,6 +64,9 @@ jobs:
           flutter test --coverage
           dart run tool/check_coverage.dart --minimum=85
 
+      - name: Test Web menu integration
+        run: flutter test --platform chrome test/web_context_menu_test.dart
+
       - name: Install dependencies (example)
         working-directory: example
         run: flutter pub get
@@ -104,15 +107,27 @@ jobs:
         working-directory: example
 
   macos-runtime:
-    name: iOS migration and packaged macOS startup
+    name: Apple examples (Flutter ${{ matrix.flutter-version }})
     runs-on: macos-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter-version: ['3.29.0', latest-stable]
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup minimum Flutter
+        if: matrix.flutter-version != 'latest-stable'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter-version }}
+
       - name: Setup latest stable Flutter
+        if: matrix.flutter-version == 'latest-stable'
         uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -126,9 +141,13 @@ jobs:
 
       - name: Build iOS simulator example
         working-directory: example
-        run: flutter build ios --simulator
+        # The minimum SDK's lipo command is incompatible with multi-arch
+        # verification on newer Xcodes. Compile for the actual runner host.
+        run: |
+          flutter build ios --simulator --config-only
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -quiet build
 
-      - name: Verify iOS runner migration is idempotent
+      - name: Verify compatible iOS runner needs no migration
         run: git diff --exit-code -- example/ios example/.metadata
 
       - name: Verify packaged macOS profile and release startup

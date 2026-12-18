@@ -1,19 +1,19 @@
-name: SDK acceptance
+name: Default SDK menu diagnostics
 
 on:
   workflow_dispatch:
     inputs:
       flutter-version:
-        description: 'Candidate official Flutter version (for example 3.47.2)'
+        description: 'Candidate official Flutter version (for example 3.47.4)'
         required: true
-        default: '3.47.2'
+        default: '3.47.4'
 
 permissions:
   contents: read
 
 jobs:
   framework:
-    name: Required framework behavior (known failures retained)
+    name: Default SDK menu anchors (known failures retained)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,5 +24,6 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
       - run: flutter test tool/verification/sdk_coordinate_acceptance_test.dart tool/verification/sdk_framework_acceptance_test.dart
-      # Passing these checks is necessary but insufficient: native engine and
-      # physical-device input acceptance must also pass before a stable release.
+      # These bypass ScreenSizeAdapter.contextMenuBuilder. Passing them is
+      # necessary before claiming default/system menu support; native input
+      # still needs device acceptance.

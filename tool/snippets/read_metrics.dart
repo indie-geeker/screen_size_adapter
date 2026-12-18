@@ -10,7 +10,7 @@ class MetricsLabel extends StatelessWidget {
     final metrics = ScreenSizeAdapter.of(context);
     return Text(
       'Window: ${metrics.originSize}, '
-      'layout: ${metrics.designSize}, scale: ${metrics.scale}',
+      'layout: ${metrics.layoutSize}, scale: ${metrics.scale}',
     );
   }
 }

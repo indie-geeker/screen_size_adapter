@@ -32,11 +32,11 @@ void main() {
       ),
     );
     expect(metrics.scale, 1);
-    expect(metrics.designSize, const Size(800, 600));
+    expect(metrics.layoutSize, const Size(800, 600));
     rebuild(() => desktopScaling = true);
     await tester.pump();
     expect(metrics.scale, 2);
-    expect(metrics.designSize, const Size(400, 300));
+    expect(metrics.layoutSize, const Size(400, 300));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
@@ -85,7 +85,7 @@ void main() {
       rebuild(() => enabled = false);
       await tester.pump();
       expect(metrics.scale, 1);
-      expect(metrics.designSize, const Size(800, 600));
+      expect(metrics.layoutSize, const Size(800, 600));
       expect(metrics.assetDpr, 2);
       expect(tester.state(find.byType(EditableText)), same(inputState));
       expect(navigator.currentState, same(navState));

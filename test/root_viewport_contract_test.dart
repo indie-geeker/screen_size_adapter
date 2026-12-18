@@ -11,6 +11,57 @@ ScreenSizeAdapterConfig configAt(double scale) => ScreenSizeAdapterConfig(
 );
 
 void main() {
+  testWidgets(
+    'root DPR overrides agree across metrics, MediaQuery and images',
+    (tester) async {
+      nativeView(tester);
+      final dpr = ValueNotifier(3.0);
+      addTearDown(dpr.dispose);
+      for (final scale in [1.0, 2.0, 0.75]) {
+        late ScreenSizeMetrics metrics;
+        late double mediaDpr;
+        late ImageConfiguration image;
+        var rebuilds = 0;
+        await tester.pumpWidget(
+          ValueListenableBuilder<double>(
+            valueListenable: dpr,
+            builder:
+                (_, value, __) => MediaQuery(
+                  data: MediaQueryData(
+                    size: const Size(800, 600),
+                    devicePixelRatio: value,
+                  ),
+                  child: ScreenSizeAdapter(
+                    config: configAt(scale),
+                    child: Builder(
+                      builder: (context) {
+                        rebuilds++;
+                        metrics = ScreenSizeAdapter.of(context);
+                        mediaDpr = MediaQuery.devicePixelRatioOf(context);
+                        image = createLocalImageConfiguration(context);
+                        return const SizedBox.expand();
+                      },
+                    ),
+                  ),
+                ),
+          ),
+        );
+        for (final value in [3.0, 4.0]) {
+          final before = rebuilds;
+          dpr.value = value;
+          await tester.pump();
+          expect(metrics.nativeDpr, value);
+          expect(metrics.assetDpr, value * scale);
+          expect(mediaDpr, metrics.assetDpr);
+          expect(image.devicePixelRatio, metrics.assetDpr);
+          if (value == 4) expect(rebuilds, greaterThan(before));
+          expect(tester.view.devicePixelRatio, 2);
+        }
+        dpr.value = 3;
+      }
+    },
+  );
+
   for (final scale in [0.5, 1.0, 1.25, 2.0, 3.0]) {
     testWidgets('full viewport hits and local coordinates at scale $scale', (
       tester,
@@ -121,11 +172,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(scroll.offset, greaterThan(beforeWheel));
-      // Record rather than falsely asserting wheel deltas are transformed.
-      debugPrint(
-        'wheel scale=$scale design delta=${scroll.offset - beforeWheel}',
-      );
+      // Stock Flutter consumes the wheel delta as layout units. The complete
+      // viewport then scales that distance together with the rest of the app.
+      expect(scroll.offset - beforeWheel, closeTo(60, 0.001));
     });
   }
 
@@ -200,7 +249,7 @@ void main() {
       await tester.pump();
       expect(metrics!.originSize, const Size(800, 1600));
       expect(metrics!.scale, 2);
-      expect(metrics!.designSize, const Size(400, 800));
+      expect(metrics!.layoutSize, const Size(400, 800));
       expect(builds, 2);
     },
   );
